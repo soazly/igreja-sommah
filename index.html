@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Devocional Diário | Ministério SOMMAH</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=Open+Sans:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root { --fundo:#f4efe3; --card:#ffffff; --dourado:#c6a756; --azul:#2f5c8f; --azulClaro:#4f7ab0; --texto:#2b2b2b; }
+        *{ margin:0; padding:0; box-sizing:border-box; }
+        body{ background:var(--fundo); font-family:'Open Sans', sans-serif; color:var(--texto); }
+        header{ display:flex; align-items:center; justify-content:space-between; padding:15px 40px; background:white; border-bottom:3px solid var(--dourado); box-shadow:0 4px 10px rgba(0,0,0,0.05); }
+        .logo{ display:flex; align-items:center; gap:10px; }
+        .logo img{ width:55px; }
+        .logo h1{ font-family:'Cinzel'; color:var(--azul); }
+        .hero{ text-align:center; padding:60px 20px; }
+        .hero h2{ font-family:'Cinzel'; font-size:40px; color:var(--azul); }
+        
+        .devocional, .comentarios { max-width:900px; margin:20px auto; background:var(--card); padding:40px; border-radius:10px; border:1px solid #e5dcc5; box-shadow:0 15px 35px rgba(0,0,0,0.08); }
+        .devocional h3, .comentarios h3 { text-align:center; font-family:'Cinzel'; color:var(--azul); }
+        .decor{ text-align:center; color:var(--dourado); margin:15px; }
+        .capitulo{ margin-top:20px; line-height:1.8; font-size:18px; white-space: pre-wrap; }
+
+        /* Estilo Comentários */
+        input, textarea { width:100%; padding:12px; margin-top:10px; border:1px solid #ddd; border-radius:6px; font-size:16px; }
+        textarea { height:100px; }
+        .btn-comentar { margin-top:10px; width:100%; padding:14px; border:none; background:var(--azul); color:white; font-weight:bold; border-radius:6px; cursor:pointer; }
+        .comentario-item { border-bottom:1px solid #eee; padding:15px 0; }
+        .comentario-item strong { color:var(--dourado); }
+        .comentario-item small { color:#777; font-size:12px; }
+        .likeBtn { border:none; padding:6px 12px; border-radius:4px; cursor:pointer; margin-top:10px; background:#e4e6eb; transition: 0.2s; }
+        .likeBtn.curtido { background:#1877f2; color:white; }
+        
+        footer{ margin-top:60px; text-align:center; padding:25px; border-top:2px solid var(--dourado); background:white; font-family:'Cinzel'; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo"><img src="logo.png"><h1>SOMMAH</h1></div>
+</header>
+
+<section class="hero">
+    <h2>Devocional Diário</h2>
+    <p>"Nem só de pão viverá o homem, mas de toda palavra que procede da boca de Deus."</p>
+</section>
+
+<section class="devocional">
+    <h3 id="titulo">Carregando...</h3>
+    <div class="decor">✡ ✡ ✡</div>
+    <div id="texto" class="capitulo">Buscando a palavra...</div>
+</section>
+
+<section class="comentarios">
+    <h3>Comentários</h3>
+    <input id="nome" placeholder="Seu nome">
+    <textarea id="msg" placeholder="Compartilhe o que Deus falou com você"></textarea>
+    <button class="btn-comentar" id="btnComentar">Publicar comentário</button>
+    <div id="listaComentarios"></div>
+</section>
+
+<footer>Ministério SOMMAH • Som de Muitas Águas</footer>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, onValue, set, push, update, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyD2sc15eUl6N7CBCTkIgvERk_-ewAP1V9A",
+        authDomain: "ministerio-sommah.firebaseapp.com",
+        projectId: "ministerio-sommah",
+        storageBucket: "ministerio-sommah.firebasestorage.app",
+        messagingSenderId: "424082744499",
+        appId: "1:424082744499:web:8db1e72b29bd5d410afcc6"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // 1. CARREGAR DEVOCIONAL
+    onValue(ref(db, 'devocional_atual'), (snapshot) => {
+        const data = snapshot.val();
+        if(data) {
+            document.getElementById("titulo").innerText = data.titulo;
+            document.getElementById("texto").innerText = data.texto;
+        }
+    });
+
+    // 2. SISTEMA DE COMENTÁRIOS
+    const btnComentar = document.getElementById("btnComentar");
+    btnComentar.onclick = function() {
+        const nome = document.getElementById("nome").value;
+        const texto = document.getElementById("msg").value;
+
+        if(!nome || !texto) return alert("Preencha seu nome e a mensagem!");
+
+        const novoComentarioRef = push(ref(db, 'comentarios'));
+        set(novoComentarioRef, {
+            nome: nome,
+            texto: texto,
+            likes: 0,
+            data: new Date().toLocaleString('pt-BR')
+        });
+
+        document.getElementById("msg").value = "";
+    };
+
+    // 3. MOSTRAR COMENTÁRIOS E CURTIDAS
+    onValue(ref(db, 'comentarios'), (snapshot) => {
+        const lista = document.getElementById("listaComentarios");
+        lista.innerHTML = "";
+        const data = snapshot.val();
+        
+        // Pegar curtidas locais para o botão ficar azul
+        const minhasCurtidas = JSON.parse(localStorage.getItem("minhas_curtidas") || "[]");
+
+        if(data) {
+            // Converter objeto em array e inverter para os mais novos ficarem em cima
+            Object.keys(data).reverse().forEach(id => {
+                const c = data[id];
+                const jaCurti = minhasCurtidas.includes(id);
+
+                const div = document.createElement("div");
+                div.className = "comentario-item";
+                div.innerHTML = `
+                    <strong>${c.nome}</strong> <small>• ${c.data}</small>
+                    <p style="margin-top:5px;">${c.texto}</p>
+                    <button class="likeBtn ${jaCurti ? 'curtido' : ''}" id="btn-${id}">
+                        👍 ${jaCurti ? 'Curtiu' : 'Curtir'} (${c.likes || 0})
+                    </button>
+                `;
+                lista.appendChild(div);
+
+                // Ação de Curtir
+                document.getElementById(`btn-${id}`).onclick = function() {
+                    curtirComentario(id);
+                };
+            });
+        }
+    });
+
+    function curtirComentario(id) {
+        let minhasCurtidas = JSON.parse(localStorage.getItem("minhas_curtidas") || "[]");
+        
+        if(minhasCurtidas.includes(id)) return; // Evita curtir duas vezes
+
+        const likeRef = ref(db, `comentarios/${id}/likes`);
+        
+        // Incrementa o valor no Firebase de forma segura
+        runTransaction(likeRef, (currentLikes) => {
+            return (currentLikes || 0) + 1;
+        }).then(() => {
+            minhasCurtidas.push(id);
+            localStorage.setItem("minhas_curtidas", JSON.stringify(minhasCurtidas));
+        });
+    }
+</script>
+</body>
+</html>
